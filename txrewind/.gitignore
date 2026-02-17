@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+.env
+.env.local
+.DS_Store
+cache/
+artifacts/
+out/
+broadcast/
+lib/
+*.log
+coverage/
+typechain-types/
+.vscode/
+.idea/

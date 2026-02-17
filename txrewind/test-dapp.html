@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TxRewind Test dApp</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    
+    .container {
+      background: white;
+      border-radius: 16px;
+      padding: 40px;
+      max-width: 600px;
+      width: 100%;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    }
+    
+    h1 {
+      color: #667eea;
+      margin-bottom: 10px;
+      font-size: 28px;
+    }
+    
+    .subtitle {
+      color: #718096;
+      margin-bottom: 30px;
+      font-size: 14px;
+    }
+    
+    .wallet-info {
+      background: #f7fafc;
+      padding: 16px;
+      border-radius: 8px;
+      margin-bottom: 24px;
+      font-family: monospace;
+      font-size: 12px;
+      color: #2d3748;
+    }
+    
+    .button-group {
+      display: grid;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    
+    button {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border: none;
+      padding: 16px 24px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+    
+    button:hover {
+      transform: translateY(-2px);
+    }
+    
+    button:active {
+      transform: translateY(0);
+    }
+    
+    button:disabled {
+      background: #cbd5e0;
+      cursor: not-allowed;
+      transform: none;
+    }
+    
+    .status {
+      background: #edf2f7;
+      padding: 16px;
+      border-radius: 8px;
+      margin-top: 24px;
+      font-size: 12px;
+      color: #2d3748;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+    
+    .status.success {
+      background: #c6f6d5;
+      color: #22543d;
+    }
+    
+    .status.error {
+      background: #fed7d7;
+      color: #742a2a;
+    }
+    
+    .log-entry {
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(0,0,0,0.1);
+    }
+    
+    .log-entry:last-child {
+      border-bottom: none;
+    }
+    
+    .timestamp {
+      color: #a0aec0;
+      font-size: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>TxRewind Test dApp</h1>
+    <p class="subtitle">Test transaction interception and simulation</p>
+    
+    <div class="wallet-info" id="walletInfo">
+      Not connected
+    </div>
+    
+    <div class="button-group">
+      <button id="connectBtn">Connect Wallet</button>
+      <button id="sendBtn" disabled>Send 0.1 ETH</button>
+      <button id="failBtn" disabled>Send Large Amount (Will Fail)</button>
+      <button id="contractBtn" disabled>Call Contract</button>
+    </div>
+    
+    <div class="status" id="status">
+      Waiting for action...
+    </div>
+  </div>
+
+  <script>
+    let account = null;
+    const logs = [];
+    
+    function log(message, type = 'info') {
+      const timestamp = new Date().toLocaleTimeString();
+      logs.push({ timestamp, message, type });
+      updateStatus();
+      console.log(`[${timestamp}] ${message}`);
+    }
+    
+    function updateStatus() {
+      const statusDiv = document.getElementById('status');
+      statusDiv.innerHTML = logs.map(l => `
+        <div class="log-entry">
+          <div class="timestamp">${l.timestamp}</div>
+          <div>${l.message}</div>
+        </div>
+      `).join('');
+      statusDiv.scrollTop = statusDiv.scrollHeight;
+      
+      if (logs.length > 0) {
+        const lastLog = logs[logs.length - 1];
+        statusDiv.className = 'status ' + lastLog.type;
+      }
+    }
+    
+    function updateWalletInfo() {
+      const walletInfo = document.getElementById('walletInfo');
+      if (account) {
+        walletInfo.innerHTML = `
+          Connected: ${account.substring(0, 6)}...${account.substring(38)}<br>
+          Network: ${window.ethereum.chainId || 'Unknown'}
+        `;
+      } else {
+        walletInfo.textContent = 'Not connected';
+      }
+    }
+    
+    document.getElementById('connectBtn').addEventListener('click', async () => {
+      try {
+        if (typeof window.ethereum === 'undefined') {
+          log('Please install MetaMask!', 'error');
+          return;
+        }
+        
+        log('Requesting wallet connection...');
+        const accounts = await window.ethereum.request({ 
+          method: 'eth_requestAccounts' 
+        });
+        
+        account = accounts[0];
+        updateWalletInfo();
+        log(`Connected: ${account}`, 'success');
+        
+        document.getElementById('sendBtn').disabled = false;
+        document.getElementById('failBtn').disabled = false;
+        document.getElementById('contractBtn').disabled = false;
+      } catch (error) {
+        log(`Error: ${error.message}`, 'error');
+      }
+    });
+    
+    document.getElementById('sendBtn').addEventListener('click', async () => {
+      try {
+        log('Sending 0.1 ETH transaction...');
+        
+        const txHash = await window.ethereum.request({
+          method: 'eth_sendTransaction',
+          params: [{
+            from: account,
+            to: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
+            value: '0x16345785D8A0000',
+            gas: '0x5208',
+          }],
+        });
+        
+        log(`Transaction sent: ${txHash}`, 'success');
+        log('Check TxRewind extension for simulation results');
+      } catch (error) {
+        log(`Error: ${error.message}`, 'error');
+      }
+    });
+    
+    document.getElementById('failBtn').addEventListener('click', async () => {
+      try {
+        log('Sending large amount (will fail)...');
+        
+        const txHash = await window.ethereum.request({
+          method: 'eth_sendTransaction',
+          params: [{
+            from: account,
+            to: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
+            value: '0xDE0B6B3A7640000000',
+            gas: '0x5208',
+          }],
+        });
+        
+        log(`Transaction sent: ${txHash}`, 'success');
+      } catch (error) {
+        log(`Transaction failed (expected): ${error.message}`, 'error');
+        log('TxRewind should have caught this before submission');
+      }
+    });
+    
+    document.getElementById('contractBtn').addEventListener('click', async () => {
+      try {
+        log('Calling deployed contract...');
+        
+        const batcherAddress = '0x32D6caB123cDA1478e522e2Ba28e5e7Db1a2E7B2';
+        
+        const txHash = await window.ethereum.request({
+          method: 'eth_sendTransaction',
+          params: [{
+            from: account,
+            to: batcherAddress,
+            value: '0x0',
+            data: '0x',
+          }],
+        });
+        
+        log(`Contract call sent: ${txHash}`, 'success');
+      } catch (error) {
+        log(`Error: ${error.message}`, 'error');
+      }
+    });
+    
+    if (typeof window.ethereum !== 'undefined') {
+      window.ethereum.on('accountsChanged', (accounts) => {
+        account = accounts[0] || null;
+        updateWalletInfo();
+        log(`Account changed: ${account || 'disconnected'}`);
+      });
+      
+      window.ethereum.on('chainChanged', (chainId) => {
+        updateWalletInfo();
+        log(`Network changed: ${chainId}`);
+      });
+    }
+    
+    log('TxRewind Test dApp loaded');
+    log('Click "Connect Wallet" to begin');
+  </script>
+</body>
+</html>
