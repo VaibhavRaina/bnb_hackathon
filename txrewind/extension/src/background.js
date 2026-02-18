@@ -1,4 +1,4 @@
-const API_BASE_URL = 'http://localhost:5000/api';
+const API_BASE_URL = 'http://localhost:5001/api';
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.type === 'SIMULATE_TRANSACTION') {
@@ -24,6 +24,34 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           error: error.message
         });
       });
+    return true;
+  }
+
+  if (request.type === 'CONNECT_WALLET_REQUEST') {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      if (tabs[0]?.id) {
+        chrome.tabs.sendMessage(tabs[0].id, {
+          type: 'CONNECT_WALLET'
+        }, (response) => {
+          if (chrome.runtime.lastError) {
+            sendResponse({
+              success: false,
+              error: 'Cannot access wallet. Please open a webpage first.'
+            });
+          } else {
+            sendResponse({
+              success: true,
+              address: response?.address || null
+            });
+          }
+        });
+      } else {
+        sendResponse({
+          success: false,
+          error: 'No active tab found'
+        });
+      }
+    });
     return true;
   }
 });

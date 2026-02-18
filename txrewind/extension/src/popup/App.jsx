@@ -5,33 +5,27 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [address, setAddress] = useState(null);
   const [error, setError] = useState(null);
+  const [walletType, setWalletType] = useState(null);
 
   useEffect(() => {
-    detectWalletAddress();
+    loadStoredAddress();
   }, []);
 
-  const detectWalletAddress = async () => {
+  const loadStoredAddress = async () => {
     try {
-      if (typeof window.ethereum !== 'undefined') {
-        const accounts = await window.ethereum.request({ 
-          method: 'eth_accounts' 
-        });
-        
-        if (accounts.length > 0) {
-          const userAddress = accounts[0];
-          setAddress(userAddress);
-          await fetchStats(userAddress);
+      chrome.storage.local.get(['connectedAddress', 'walletType'], async (result) => {
+        if (result.connectedAddress) {
+          setAddress(result.connectedAddress);
+          setWalletType(result.walletType);
+          await fetchStats(result.connectedAddress);
         } else {
-          setError('No wallet connected');
+          setError('No wallet connected. Open a webpage and connect your wallet.');
           setLoading(false);
         }
-      } else {
-        setError('No Web3 wallet detected');
-        setLoading(false);
-      }
+      });
     } catch (err) {
-      console.error('Error detecting wallet:', err);
-      setError('Failed to detect wallet');
+      console.error('Error loading address:', err);
+      setError('Failed to load wallet data');
       setLoading(false);
     }
   };
@@ -50,31 +44,22 @@ function App() {
       }
     } catch (err) {
       console.error('Error fetching stats:', err);
-      setError('Failed to load statistics');
+      setStats({
+        totalSimulations: 0,
+        successfulSimulations: 0,
+        failedSimulations: 0,
+        totalGasSaved: 0,
+        successRate: 0
+      });
     } finally {
       setLoading(false);
     }
   };
 
-  const connectWallet = async () => {
-    try {
-      if (typeof window.ethereum !== 'undefined') {
-        const accounts = await window.ethereum.request({ 
-          method: 'eth_requestAccounts' 
-        });
-        
-        if (accounts.length > 0) {
-          const userAddress = accounts[0];
-          setAddress(userAddress);
-          setError(null);
-          setLoading(true);
-          await fetchStats(userAddress);
-        }
-      }
-    } catch (err) {
-      console.error('Error connecting wallet:', err);
-      setError('Failed to connect wallet');
-    }
+  const openTestPage = () => {
+    chrome.tabs.create({
+      url: 'https://app.uniswap.org'
+    });
   };
 
   if (loading) {
@@ -98,8 +83,11 @@ function App() {
         </div>
         <div className="error-state">
           <p>{error}</p>
-          <button onClick={connectWallet} className="btn-primary">
-            Connect Wallet
+          <p style={{ fontSize: '12px', marginTop: '12px', color: '#718096' }}>
+            TxRewind intercepts transactions automatically once you connect your wallet on any dApp.
+          </p>
+          <button onClick={openTestPage} className="btn-primary">
+            Open Uniswap to Test
           </button>
         </div>
       </div>
@@ -115,7 +103,7 @@ function App() {
 
       {address && (
         <div className="address-section">
-          <p className="label">Connected Address</p>
+          <p className="label">Connected {walletType || 'Wallet'}</p>
           <p className="address">{address.substring(0, 6)}...{address.substring(38)}</p>
         </div>
       )}

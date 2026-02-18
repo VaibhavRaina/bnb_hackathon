@@ -180,35 +180,140 @@
       }
     }
     
+    function getProvider() {
+      console.log('=== PROVIDER DEBUG ===');
+      console.log('window.ethereum:', window.ethereum);
+      console.log('window.ethereum.isMetaMask:', window.ethereum?.isMetaMask);
+      console.log('window.ethereum.isPhantom:', window.ethereum?.isPhantom);
+      console.log('window.ethereum.providers:', window.ethereum?.providers);
+      
+      // Prefer MetaMask over Phantom
+      if (window.ethereum?.isMetaMask && !window.ethereum?.isPhantom) {
+        console.log('✓ Found MetaMask at window.ethereum');
+        return window.ethereum;
+      }
+      if (window.ethereum?.providers) {
+        // Multiple wallets - find MetaMask
+        console.log('Multiple providers detected:', window.ethereum.providers.length);
+        const metamask = window.ethereum.providers.find(p => p.isMetaMask && !p.isPhantom);
+        if (metamask) {
+          console.log('✓ Found MetaMask in providers array');
+          return metamask;
+        }
+      }
+      if (window.phantom?.ethereum) {
+        console.log('✓ Found Phantom at window.phantom.ethereum');
+        return window.phantom.ethereum;
+      }
+      if (window.ethereum?.isPhantom) {
+        console.log('✓ Found Phantom at window.ethereum');
+        return window.ethereum;
+      }
+      if (window.ethereum) {
+        console.log('✓ Found provider at window.ethereum');
+        return window.ethereum;
+      }
+      console.log('✗ No provider found');
+      return null;
+    }
+
+    async function waitForProvider(maxAttempts = 20) {
+      for (let i = 0; i < maxAttempts; i++) {
+        const provider = getProvider();
+        if (provider) return provider;
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      return null;
+    }
+
     document.getElementById('connectBtn').addEventListener('click', async () => {
       try {
-        if (typeof window.ethereum === 'undefined') {
-          log('Please install MetaMask!', 'error');
+        log('Looking for wallet provider...');
+        const provider = await waitForProvider();
+        
+        if (!provider) {
+          log('Please install a Web3 wallet (Phantom, MetaMask, etc.)!', 'error');
+          log('If you have Phantom installed, make sure it is enabled in Chrome extensions', 'error');
           return;
         }
         
-        log('Requesting wallet connection...');
-        const accounts = await window.ethereum.request({ 
+        const walletName = 
+          provider.isPhantom ? 'Phantom' :
+          provider.isMetaMask ? 'MetaMask' :
+          provider.isTrust ? 'Trust Wallet' :
+          provider.isCoinbaseWallet ? 'Coinbase' :
+          'Unknown Wallet';
+        
+        log(`Detected ${walletName}, checking network...`);
+        
+        // CRITICAL FIX: Clear any cached network state
+        if (provider.isMetaMask) {
+          try {
+            // Force MetaMask to refresh network state
+            await provider.request({ 
+              method: 'wallet_switchEthereumChain',
+              params: [{ chainId: '0x7a69' }] // 31337 in hex
+            });
+            log('Switched to Local EVM network');
+          } catch (switchError) {
+            // Network might not exist, or user cancelled
+            log('Please manually switch to Local EVM (Chain ID 31337)', 'error');
+          }
+        }
+        
+        let chainId;
+        try {
+          chainId = await provider.request({ method: 'eth_chainId' });
+          const chainIdDec = parseInt(chainId, 16);
+          log(`Current network: Chain ${chainIdDec} (${chainId})`);
+          
+          if (chainIdDec !== 31337) {
+            log(`Wrong network! Please switch ${walletName} to Local EVM`, 'error');
+            log(`In ${walletName}: Switch to Local EVM network (Chain ID 31337)`, 'error');
+            log('  Network Name: Local EVM', 'error');
+            log('  RPC URL: http://127.0.0.1:8545', 'error');
+            log('  Chain ID: 31337', 'error');
+            log('  Currency: ETH', 'error');
+            log('Then switch to Local EVM and click Connect again', 'error');
+            return;
+          }
+        } catch (e) {
+          log('Could not get network info', 'error');
+        }
+        
+        log('Requesting account access...');
+        const accounts = await provider.request({ 
           method: 'eth_requestAccounts' 
         });
         
+        if (!accounts || accounts.length === 0) {
+          log('No accounts returned from wallet', 'error');
+          return;
+        }
+        
         account = accounts[0];
+        window.currentProvider = provider;
         updateWalletInfo();
-        log(`Connected: ${account}`, 'success');
+        log(`Connected: ${account} via ${walletName}`, 'success');
         
         document.getElementById('sendBtn').disabled = false;
         document.getElementById('failBtn').disabled = false;
         document.getElementById('contractBtn').disabled = false;
       } catch (error) {
-        log(`Error: ${error.message}`, 'error');
+        console.error('Full error object:', error);
+        log(`Error: ${error.message || error.toString()}`, 'error');
+        if (error.code) {
+          log(`Error code: ${error.code}`, 'error');
+        }
       }
     });
     
     document.getElementById('sendBtn').addEventListener('click', async () => {
       try {
+        const provider = window.currentProvider || getProvider();
         log('Sending 0.1 ETH transaction...');
         
-        const txHash = await window.ethereum.request({
+        const txHash = await provider.request({
           method: 'eth_sendTransaction',
           params: [{
             from: account,
@@ -227,9 +332,10 @@
     
     document.getElementById('failBtn').addEventListener('click', async () => {
       try {
+        const provider = window.currentProvider || getProvider();
         log('Sending large amount (will fail)...');
         
-        const txHash = await window.ethereum.request({
+        const txHash = await provider.request({
           method: 'eth_sendTransaction',
           params: [{
             from: account,
@@ -248,11 +354,12 @@
     
     document.getElementById('contractBtn').addEventListener('click', async () => {
       try {
+        const provider = window.currentProvider || getProvider();
         log('Calling deployed contract...');
         
         const batcherAddress = '0x32D6caB123cDA1478e522e2Ba28e5e7Db1a2E7B2';
         
-        const txHash = await window.ethereum.request({
+        const txHash = await provider.request({
           method: 'eth_sendTransaction',
           params: [{
             from: account,
@@ -268,18 +375,32 @@
       }
     });
     
-    if (typeof window.ethereum !== 'undefined') {
-      window.ethereum.on('accountsChanged', (accounts) => {
-        account = accounts[0] || null;
-        updateWalletInfo();
-        log(`Account changed: ${account || 'disconnected'}`);
-      });
-      
-      window.ethereum.on('chainChanged', (chainId) => {
-        updateWalletInfo();
-        log(`Network changed: ${chainId}`);
-      });
+    async function initializeProviderListeners() {
+      const provider = await waitForProvider();
+      if (provider) {
+        provider.on('accountsChanged', (accounts) => {
+          account = accounts[0] || null;
+          updateWalletInfo();
+          log(`Account changed: ${account || 'disconnected'}`);
+        });
+        
+        provider.on('chainChanged', (chainId) => {
+          updateWalletInfo();
+          log(`Network changed: ${chainId}`);
+        });
+        
+        const walletName = 
+          provider.isPhantom ? 'Phantom' :
+          provider.isMetaMask ? 'MetaMask' :
+          provider.isTrust ? 'Trust Wallet' :
+          'Unknown';
+        log(`Wallet detected: ${walletName}`);
+      } else {
+        log('No wallet detected. Install Phantom or MetaMask and reload page.', 'error');
+      }
     }
+    
+    initializeProviderListeners();
     
     log('TxRewind Test dApp loaded');
     log('Click "Connect Wallet" to begin');

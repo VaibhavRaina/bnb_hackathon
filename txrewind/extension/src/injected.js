@@ -114,12 +114,18 @@
   }
 
   function wrapWindowEthereum() {
+    if (window.phantom?.ethereum) {
+      console.log('TxRewind: Phantom wallet detected at window.phantom.ethereum');
+      wrapProvider(window.phantom.ethereum, 'Phantom');
+    }
+    
     if (typeof window.ethereum !== 'undefined') {
       console.log('TxRewind: window.ethereum detected');
       
       const provider = window.ethereum;
       
       const providerInfo = {
+        isPhantom: provider.isPhantom,
         isMetaMask: provider.isMetaMask,
         isTrust: provider.isTrust,
         isCoinbaseWallet: provider.isCoinbaseWallet,
@@ -143,23 +149,26 @@
 
   function observeEthereumInjection() {
     const checkInterval = setInterval(() => {
-      if (typeof window.ethereum !== 'undefined') {
+      if (window.phantom?.ethereum || typeof window.ethereum !== 'undefined') {
         clearInterval(checkInterval);
         wrapWindowEthereum();
       }
     }, 100);
 
-    setTimeout(() => clearInterval(checkInterval), 3000);
+    setTimeout(() => {
+      clearInterval(checkInterval);
+      wrapWindowEthereum();
+    }, 3000);
   }
 
   initializeEIP6963();
   
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
-      observeEthereumInjection();
+      setTimeout(() => observeEthereumInjection(), 100);
     });
   } else {
-    observeEthereumInjection();
+    setTimeout(() => observeEthereumInjection(), 100);
   }
 
   console.log('TxRewind: Ready to intercept transactions');

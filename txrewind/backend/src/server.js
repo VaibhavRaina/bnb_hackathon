@@ -13,8 +13,8 @@ const PORT = process.env.PORT;
 const MONGODB_URI = process.env.MONGODB_URI;
 const CORS_ORIGIN = process.env.CORS_ORIGIN;
 
-if (!PORT || !MONGODB_URI) {
-  throw new Error('Missing required environment variables');
+if (!PORT) {
+  throw new Error('Missing required PORT environment variable');
 }
 
 app.use(cors({
@@ -24,12 +24,21 @@ app.use(cors({
 
 app.use(express.json());
 
-mongoose.connect(MONGODB_URI)
-  .then(() => console.log('MongoDB connected'))
-  .catch(err => {
-    console.error('MongoDB connection error:', err);
-    process.exit(1);
-  });
+let mongoConnected = false;
+
+if (MONGODB_URI) {
+  mongoose.connect(MONGODB_URI)
+    .then(() => {
+      console.log('MongoDB connected');
+      mongoConnected = true;
+    })
+    .catch(err => {
+      console.error('MongoDB connection error:', err);
+      console.log('Running in demo mode without database persistence');
+    });
+} else {
+  console.log('MongoDB URI not provided - running in demo mode');
+}
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });

@@ -35,3 +35,49 @@ window.addEventListener('message', async (event) => {
     }
   }
 });
+
+function detectAndStoreWallet(provider, providerName) {
+  if (!provider) return;
+
+  provider.on('accountsChanged', (accounts) => {
+    if (accounts.length > 0) {
+      chrome.storage.local.set({ 
+        connectedAddress: accounts[0],
+        walletType: providerName
+      });
+      console.log('TxRewind: Wallet connected', accounts[0], providerName);
+    } else {
+      chrome.storage.local.remove(['connectedAddress', 'walletType']);
+      console.log('TxRewind: Wallet disconnected');
+    }
+  });
+
+  provider.request({ method: 'eth_accounts' })
+    .then(accounts => {
+      if (accounts.length > 0) {
+        chrome.storage.local.set({ 
+          connectedAddress: accounts[0],
+          walletType: providerName
+        });
+        console.log('TxRewind: Existing wallet detected', accounts[0], providerName);
+      }
+    })
+    .catch(console.error);
+}
+
+if (window.phantom?.ethereum) {
+  console.log('TxRewind: Phantom detected');
+  detectAndStoreWallet(window.phantom.ethereum, 'Phantom');
+}
+
+if (typeof window.ethereum !== 'undefined') {
+  const walletName = 
+    window.ethereum.isPhantom ? 'Phantom' :
+    window.ethereum.isMetaMask ? 'MetaMask' :
+    window.ethereum.isTrust ? 'Trust Wallet' :
+    window.ethereum.isCoinbaseWallet ? 'Coinbase' :
+    'Unknown';
+  
+  console.log('TxRewind: window.ethereum detected as', walletName);
+  detectAndStoreWallet(window.ethereum, walletName);
+}
